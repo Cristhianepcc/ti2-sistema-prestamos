@@ -6,15 +6,17 @@ from datetime import date, datetime, time, timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from ..models.enums import EstadoRecurso, EstadoReserva, Gestor, Rol, TipoPrestamo, TipoRecurso
+from ..models.enums import EstadoRecurso, EstadoReserva, Gestor, Rol, TipoPrestamo
 from ..models.recurso import Recurso
 from ..models.reserva import Reserva
 from ..models.usuario import Usuario
 from .invariantes import (
     ZONA_LIMA,
     FueraDeHorarioLaboral,
+    TipoRecursoIncompatible,
     validar_dia_laboral,
     validar_hora_laboral,
+    validar_tipo_recurso,
 )
 from .sancion_service import mensaje_bloqueo, sancion_bloqueante
 
@@ -75,20 +77,6 @@ def validar_fecha_franja(
     except FueraDeHorarioLaboral as e:
         raise ConflictoReserva(str(e)) from e
     return franja
-
-
-def _validar_tipo_recurso(tipo: TipoPrestamo, recurso: Recurso) -> None:
-    """Mismo invariante tipo↔recurso que `prestamo_service.crear_prestamo`:
-    esto evita asignar a un recurso un tipo de préstamo que no le corresponde."""
-    if tipo == TipoPrestamo.SIMPLE:
-        if recurso.tipo_recurso not in (TipoRecurso.LIBRO, TipoRecurso.DEPORTIVO):
-            raise ConflictoReserva(
-                "El tipo SIMPLE solo se admite para libros e implementos deportivos"
-            )
-    elif recurso.tipo_recurso != TipoRecurso.ACADEMICO:
-        raise ConflictoReserva(
-            "Los tipos POR_CURSO y EXCEPCIONAL solo se admiten para implementos académicos"
-        )
 
 
 def _validar_sancion_activa(db: Session, usuario_id: int) -> None:
@@ -234,7 +222,10 @@ def crear_reserva(
         raise ReservaNoEncontrada("Recurso no encontrado")
     if recurso.estado == EstadoRecurso.MANTENIMIENTO:
         raise ConflictoReserva("Un recurso en mantenimiento no se puede reservar")
-    _validar_tipo_recurso(tipo, recurso)
+    try:
+        validar_tipo_recurso(tipo, recurso)
+    except TipoRecursoIncompatible as e:
+        raise ConflictoReserva(str(e)) from e
 
     _vencer_reservas_expiradas(db, recurso_id=recurso_id, usuario_id=usuario_id)
 

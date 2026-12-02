@@ -231,6 +231,25 @@ def test_rechaza_reservar_recurso_en_mantenimiento(db_session):
         )
 
 
+def test_rechaza_reservar_recurso_en_baja(db_session):
+    usuario = crear_usuario(db_session, "BAJA")
+    recurso = crear_recurso(
+        db_session,
+        TipoRecurso.LIBRO,
+        "BAJA",
+        estado=EstadoRecurso.BAJA,
+    )
+
+    with pytest.raises(ConflictoReserva, match="retirado"):
+        crear_reserva(
+            db_session,
+            usuario_id=usuario.id,
+            recurso_id=recurso.id,
+            fecha=fecha_futura_lima(),
+            franja="10:00-12:00",
+        )
+
+
 # --- Confirmación (puente reserva -> préstamo) --------------------------------
 
 

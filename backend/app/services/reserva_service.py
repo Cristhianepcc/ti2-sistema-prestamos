@@ -220,8 +220,8 @@ def crear_reserva(
     recurso = db.get(Recurso, recurso_id)
     if recurso is None:
         raise ReservaNoEncontrada("Recurso no encontrado")
-    if recurso.estado == EstadoRecurso.MANTENIMIENTO:
-        raise ConflictoReserva("Un recurso en mantenimiento no se puede reservar")
+    if recurso.estado in (EstadoRecurso.MANTENIMIENTO, EstadoRecurso.BAJA):
+        raise ConflictoReserva("Un recurso en mantenimiento o retirado no se puede reservar")
     try:
         validar_tipo_recurso(tipo, recurso)
     except TipoRecursoIncompatible as e:

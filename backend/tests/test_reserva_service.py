@@ -36,7 +36,9 @@ def test_permite_reservar_los_tres_tipos_de_recurso(
     db_session, tipo_recurso, tipo_prestamo
 ):
     usuario = crear_usuario(db_session, tipo_recurso.value)
-    recurso = crear_recurso(db_session, tipo_recurso, tipo_recurso.value)
+    recurso = crear_recurso(
+        db_session, tipo_recurso, tipo_recurso.value, estado=EstadoRecurso.PRESTADO
+    )
     fecha = fecha_futura_lima()
 
     reserva = crear_reserva(
@@ -99,7 +101,9 @@ def test_permite_franja_justo_en_el_limite_de_8_a_19():
 
 
 def test_atiende_la_cola_en_orden_fifo_sin_prioridad_por_tipo(db_session):
-    recurso = crear_recurso(db_session, TipoRecurso.ACADEMICO, "FIFO")
+    recurso = crear_recurso(
+        db_session, TipoRecurso.ACADEMICO, "FIFO", estado=EstadoRecurso.PRESTADO
+    )
     primero = crear_usuario(db_session, "PRIMERO")
     segundo = crear_usuario(db_session, "SEGUNDO")
     fecha = fecha_futura_lima()
@@ -139,7 +143,9 @@ def test_schema_reserva_acepta_y_rechaza_el_formato_de_franja():
 
 def test_rechaza_reserva_activa_duplicada_del_mismo_usuario_y_slot(db_session):
     usuario = crear_usuario(db_session, "DUPLICADA")
-    recurso = crear_recurso(db_session, TipoRecurso.LIBRO, "DUPLICADA")
+    recurso = crear_recurso(
+        db_session, TipoRecurso.LIBRO, "DUPLICADA", estado=EstadoRecurso.PRESTADO
+    )
     fecha = fecha_futura_lima()
     crear_reserva(
         db_session,
@@ -160,7 +166,9 @@ def test_rechaza_reserva_activa_duplicada_del_mismo_usuario_y_slot(db_session):
 
 
 def test_permite_que_otra_persona_entre_a_la_cola_del_mismo_slot(db_session):
-    recurso = crear_recurso(db_session, TipoRecurso.LIBRO, "COLA")
+    recurso = crear_recurso(
+        db_session, TipoRecurso.LIBRO, "COLA", estado=EstadoRecurso.PRESTADO
+    )
     primero = crear_usuario(db_session, "COLA1")
     segundo = crear_usuario(db_session, "COLA2")
     fecha = fecha_futura_lima()
@@ -189,7 +197,9 @@ def test_permite_que_otra_persona_entre_a_la_cola_del_mismo_slot(db_session):
 
 def test_permite_recrear_reserva_cancelada(db_session):
     usuario = crear_usuario(db_session, "RECREADA")
-    recurso = crear_recurso(db_session, TipoRecurso.LIBRO, "RECREADA")
+    recurso = crear_recurso(
+        db_session, TipoRecurso.LIBRO, "RECREADA", estado=EstadoRecurso.PRESTADO
+    )
     fecha = fecha_futura_lima()
     primera = crear_reserva(
         db_session,
@@ -258,7 +268,9 @@ def test_confirma_reserva_pendiente_y_fija_plazo_de_recogida(db_session):
     custodio = crear_usuario(db_session, "CONFIRMA-CUST")
     custodio.roles.append(Rol.CUSTODIO_CE)
     db_session.commit()
-    recurso = crear_recurso(db_session, TipoRecurso.LIBRO, "CONFIRMA")
+    recurso = crear_recurso(
+        db_session, TipoRecurso.LIBRO, "CONFIRMA", estado=EstadoRecurso.PRESTADO
+    )
     reserva = crear_reserva(
         db_session,
         usuario_id=usuario.id,
@@ -286,7 +298,9 @@ def test_confirmar_reserva_rechaza_custodio_de_otro_gestor(db_session):
     custodio_equivocado.roles.append(Rol.CUSTODIO_CE)
     db_session.commit()
     # ACADEMICO lo administra INFRAESTRUCTURA, no Centro de Estudiantes.
-    recurso = crear_recurso(db_session, TipoRecurso.ACADEMICO, "CONFIRMA-ROL")
+    recurso = crear_recurso(
+        db_session, TipoRecurso.ACADEMICO, "CONFIRMA-ROL", estado=EstadoRecurso.PRESTADO
+    )
     reserva = crear_reserva(
         db_session,
         usuario_id=usuario.id,
@@ -307,7 +321,9 @@ def test_confirmar_reserva_rechaza_estado_no_pendiente(db_session):
     custodio = crear_usuario(db_session, "CONFIRMA-ESTADO-CUST")
     custodio.roles.append(Rol.CUSTODIO_CE)
     db_session.commit()
-    recurso = crear_recurso(db_session, TipoRecurso.LIBRO, "CONFIRMA-ESTADO")
+    recurso = crear_recurso(
+        db_session, TipoRecurso.LIBRO, "CONFIRMA-ESTADO", estado=EstadoRecurso.PRESTADO
+    )
     reserva = crear_reserva(
         db_session,
         usuario_id=usuario.id,
@@ -326,7 +342,9 @@ def test_vence_reserva_confirmada_sin_recoger_a_tiempo(db_session):
     custodio = crear_usuario(db_session, "VENCE-CONF-CUST")
     custodio.roles.append(Rol.CUSTODIO_CE)
     db_session.commit()
-    recurso = crear_recurso(db_session, TipoRecurso.LIBRO, "VENCE-CONF")
+    recurso = crear_recurso(
+        db_session, TipoRecurso.LIBRO, "VENCE-CONF", estado=EstadoRecurso.PRESTADO
+    )
     reserva = crear_reserva(
         db_session,
         usuario_id=usuario.id,

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import Recurso, Reserva
+from ..models import Reserva
 from ..models.enums import EstadoReserva, Rol
 from ..schemas.reserva import ReservaCreate, ReservaPublica
 from ..security import UsuarioActual, require_role
@@ -37,19 +37,6 @@ def crear_reserva_endpoint(
     db: Annotated[Session, Depends(get_db)],
 ) -> Reserva:
     """Crea una reserva para el usuario autenticado."""
-    recurso = db.get(Recurso, datos.recurso_id)
-    if recurso is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Recurso no encontrado",
-        )
-
-    if recurso.disponible:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="El recurso está disponible y no requiere una reserva",
-        )
-
     try:
         return crear_reserva(
             db,

@@ -335,7 +335,12 @@ def test_crear_prestamo_con_reserva_confirmada_la_marca_atendida(db_session):
     custodio = crear_usuario(db_session, "RESERVA-OK-CUST")
     custodio.roles.append(Rol.CUSTODIO_CE)
     db_session.commit()
-    recurso = crear_recurso(db_session, TipoRecurso.LIBRO, "RESERVA-OK")
+    # PRESTADO: crear_reserva exige que el recurso no esté disponible; se
+    # simula que el titular anterior ya lo devolvió antes de canjear la
+    # reserva, igual que pasaría en el flujo real.
+    recurso = crear_recurso(
+        db_session, TipoRecurso.LIBRO, "RESERVA-OK", estado=EstadoRecurso.PRESTADO
+    )
     reserva = crear_reserva(
         db_session,
         usuario_id=prestatario.id,
@@ -343,6 +348,8 @@ def test_crear_prestamo_con_reserva_confirmada_la_marca_atendida(db_session):
         fecha=_fecha_futura_lima(),
         franja="10:00-12:00",
     )
+    recurso.estado = EstadoRecurso.DISPONIBLE
+    db_session.commit()
     confirmar_reserva(db_session, reserva_id=reserva.id, custodio_id=custodio.id)
 
     prestamo = crear_prestamo(
@@ -364,7 +371,9 @@ def test_crear_prestamo_con_reserva_confirmada_la_marca_atendida(db_session):
 def test_crear_prestamo_rechaza_reserva_no_confirmada(db_session):
     prestatario = crear_usuario(db_session, "RESERVA-PEND")
     custodio = crear_usuario(db_session, "RESERVA-PEND-CUST")
-    recurso = crear_recurso(db_session, TipoRecurso.LIBRO, "RESERVA-PEND")
+    recurso = crear_recurso(
+        db_session, TipoRecurso.LIBRO, "RESERVA-PEND", estado=EstadoRecurso.PRESTADO
+    )
     reserva = crear_reserva(
         db_session,
         usuario_id=prestatario.id,
@@ -372,6 +381,8 @@ def test_crear_prestamo_rechaza_reserva_no_confirmada(db_session):
         fecha=_fecha_futura_lima(),
         franja="10:00-12:00",
     )
+    recurso.estado = EstadoRecurso.DISPONIBLE
+    db_session.commit()
 
     with pytest.raises(ConflictoPrestamo, match="no está confirmada"):
         crear_prestamo(
@@ -394,7 +405,9 @@ def test_crear_prestamo_rechaza_reserva_confirmada_pero_ya_vencida(db_session):
     custodio = crear_usuario(db_session, "RESERVA-VENCIDA-CUST")
     custodio.roles.append(Rol.CUSTODIO_CE)
     db_session.commit()
-    recurso = crear_recurso(db_session, TipoRecurso.LIBRO, "RESERVA-VENCIDA")
+    recurso = crear_recurso(
+        db_session, TipoRecurso.LIBRO, "RESERVA-VENCIDA", estado=EstadoRecurso.PRESTADO
+    )
     reserva = crear_reserva(
         db_session,
         usuario_id=prestatario.id,
@@ -402,6 +415,8 @@ def test_crear_prestamo_rechaza_reserva_confirmada_pero_ya_vencida(db_session):
         fecha=_fecha_futura_lima(),
         franja="10:00-12:00",
     )
+    recurso.estado = EstadoRecurso.DISPONIBLE
+    db_session.commit()
     confirmar_reserva(db_session, reserva_id=reserva.id, custodio_id=custodio.id)
     reserva.fecha_limite_recogida = AHORA_LABORAL.astimezone(timezone.utc) - timedelta(hours=1)
     db_session.commit()
@@ -426,7 +441,9 @@ def test_crear_prestamo_rechaza_reserva_de_otro_usuario(db_session):
     custodio = crear_usuario(db_session, "RESERVA-OTRO-CUST")
     custodio.roles.append(Rol.CUSTODIO_CE)
     db_session.commit()
-    recurso = crear_recurso(db_session, TipoRecurso.LIBRO, "RESERVA-OTRO")
+    recurso = crear_recurso(
+        db_session, TipoRecurso.LIBRO, "RESERVA-OTRO", estado=EstadoRecurso.PRESTADO
+    )
     reserva = crear_reserva(
         db_session,
         usuario_id=dueno_reserva.id,
@@ -434,6 +451,8 @@ def test_crear_prestamo_rechaza_reserva_de_otro_usuario(db_session):
         fecha=_fecha_futura_lima(),
         franja="10:00-12:00",
     )
+    recurso.estado = EstadoRecurso.DISPONIBLE
+    db_session.commit()
     confirmar_reserva(db_session, reserva_id=reserva.id, custodio_id=custodio.id)
 
     with pytest.raises(ConflictoPrestamo, match="no está confirmada"):

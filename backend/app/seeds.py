@@ -50,25 +50,20 @@ from .services.solicitud_service import aceptar_solicitud, crear_solicitud
 #: Contraseña de todos los usuarios de ejemplo. Solo para desarrollo y la demo.
 PASSWORD_DEMO = "prestamos123"
 
-#: Un usuario por rol (el último tiene dos, para probar la relación N–N y las
-#: dependencias de rol del issue #4). No tocar los emails: las solicitudes y
-#: préstamos de ejemplo más abajo los referencian directamente.
-USUARIOS = [
-    ("20200001", "Diego Ramírez Cusi", "diego@unsa.edu.pe", [Rol.ESTUDIANTE]),
-    ("20200002", "Lucía Mamani Torres", "lucia@unsa.edu.pe", [Rol.DOCENTE]),
-    ("20200003", "Pedro Huamán Salas", "pedro@unsa.edu.pe", [Rol.CUSTODIO_CE]),
-    ("20200004", "Rosa Ccama Apaza", "rosa@unsa.edu.pe", [Rol.CUSTODIO_INFRA]),
-    ("20200006", "Iván Choque Flores", "ivan@unsa.edu.pe", [Rol.ADMINISTRADOR_SISTEMA]),
-    ("20200007", "Marta Quispe León", "marta@unsa.edu.pe", [Rol.DOCENTE, Rol.CUSTODIO_CE]),
-]
-
-#: Personal adicional para llegar al mínimo pedido para la demo (>=5 docentes,
-#: >=2 administradores) sin renombrar los usuarios de arriba. Emails
-#: inventados con la convención nombre.apellido@unsa.edu.pe (no se recibieron
-#: correos reales).
+#: Personal para llegar al mínimo pedido para la demo (>=5 docentes,
+#: >=2 administradores). Emails inventados con la convención
+#: nombre.apellido@unsa.edu.pe (no se recibieron correos reales).
+#:
+#: No tocar estos 4 emails: las solicitudes/préstamos/reservas de ejemplo más
+#: abajo los referencian directamente —
+#: yuber.velazco@unsa.edu.pe (DOCENTE + CUSTODIO_CE, prueba la relación N–N de
+#: roles del issue #4 y hace de custodio que acepta los préstamos demo),
+#: edgar.sarmiento@unsa.edu.pe (docente que avala la solicitud POR_CURSO y
+#: prestatario del escenario de pérdida) y daniela@unsa.edu.pe (prestataria
+#: del escenario de devolución tardía).
 PERSONAL_EXTRA = [
     # Docentes
-    ("20200012", "Yuber Elmer Velazco Paredes", "yuber.velazco@unsa.edu.pe", [Rol.DOCENTE]),
+    ("20200012", "Yuber Elmer Velazco Paredes", "yuber.velazco@unsa.edu.pe", [Rol.DOCENTE, Rol.CUSTODIO_CE]),
     ("20200013", "Álvaro Henry Mamani Aliaga", "alvaro.mamani@unsa.edu.pe", [Rol.DOCENTE]),
     ("20200014", "Yessenia Deysi Yari Ramos", "yessenia.yari@unsa.edu.pe", [Rol.DOCENTE]),
     ("20200015", "Edgar Sarmiento Calisaya", "edgar.sarmiento@unsa.edu.pe", [Rol.DOCENTE]),
@@ -85,6 +80,10 @@ PERSONAL_EXTRA = [
 #: la clase registrados"). Emails inventados con la convención
 #: nombre.apellido-paterno@unsa.edu.pe (no se recibieron correos reales).
 #: Formato: (codigo, nombres, email).
+#:
+#: No tocar jesus.alfaro@unsa.edu.pe (el primero): es el prestatario/solicitante
+#: principal que referencian directamente las solicitudes, préstamos y la
+#: reserva de ejemplo más abajo.
 ALUMNOS_CLASE: list[tuple[str, str, str]] = [
     ("20200021", "Jesus Alberto Alfaro Buiza", "jesus.alfaro@unsa.edu.pe"),
     ("20200022", "Marco Antonio Armendariz Paredes", "marco.armendariz@unsa.edu.pe"),
@@ -137,7 +136,7 @@ ALUMNOS_CLASE: list[tuple[str, str, str]] = [
 
 def _todos_los_usuarios() -> list[tuple[str, str, str, list[Rol]]]:
     alumnos = [(codigo, nombres, email, [Rol.ESTUDIANTE]) for codigo, nombres, email in ALUMNOS_CLASE]
-    return USUARIOS + PERSONAL_EXTRA + alumnos
+    return PERSONAL_EXTRA + alumnos
 
 
 def _recursos() -> list[Recurso]:
@@ -324,8 +323,8 @@ def _sembrar_recursos(db: Session) -> int:
 
 def _sembrar_solicitudes(db: Session) -> int:
     """Inserta ejemplos para la bandeja de aprobación y notificaciones."""
-    solicitante = db.scalar(select(Usuario).where(Usuario.email == "diego@unsa.edu.pe"))
-    docente = db.scalar(select(Usuario).where(Usuario.email == "lucia@unsa.edu.pe"))
+    solicitante = db.scalar(select(Usuario).where(Usuario.email == "jesus.alfaro@unsa.edu.pe"))
+    docente = db.scalar(select(Usuario).where(Usuario.email == "edgar.sarmiento@unsa.edu.pe"))
     if solicitante is None:
         return 0
 
@@ -398,12 +397,12 @@ def _sembrar_prestamos(db: Session) -> int:
     historial por recurso y las sanciones (RF5/RF6) tengan datos reales que
     mostrar en vez de listas vacías.
     """
-    solicitante = db.scalar(select(Usuario).where(Usuario.email == "diego@unsa.edu.pe"))
+    solicitante = db.scalar(select(Usuario).where(Usuario.email == "jesus.alfaro@unsa.edu.pe"))
     solicitante_perdida = db.scalar(
-        select(Usuario).where(Usuario.email == "lucia@unsa.edu.pe")
+        select(Usuario).where(Usuario.email == "edgar.sarmiento@unsa.edu.pe")
     )
-    solicitante_tardio = db.scalar(select(Usuario).where(Usuario.email == "rosa@unsa.edu.pe"))
-    custodio = db.scalar(select(Usuario).where(Usuario.email == "pedro@unsa.edu.pe"))
+    solicitante_tardio = db.scalar(select(Usuario).where(Usuario.email == "daniela@unsa.edu.pe"))
+    custodio = db.scalar(select(Usuario).where(Usuario.email == "yuber.velazco@unsa.edu.pe"))
     if (
         solicitante is None
         or solicitante_perdida is None
@@ -510,7 +509,7 @@ def _sembrar_prestamos(db: Session) -> int:
 
 def _sembrar_reserva(db: Session) -> int:
     """Crea una reserva futura para un recurso con préstamo activo."""
-    usuario = db.scalar(select(Usuario).where(Usuario.email == "diego@unsa.edu.pe"))
+    usuario = db.scalar(select(Usuario).where(Usuario.email == "jesus.alfaro@unsa.edu.pe"))
     recurso = db.scalar(select(Recurso).where(Recurso.codigo == "LIB-002"))
     if usuario is None or recurso is None:
         return 0

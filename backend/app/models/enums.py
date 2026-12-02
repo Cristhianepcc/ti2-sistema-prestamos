@@ -55,6 +55,7 @@ class EstadoReserva(str, enum.Enum):
     CONFIRMADA = "CONFIRMADA"
     CANCELADA = "CANCELADA"
     VENCIDA = "VENCIDA"
+    ATENDIDA = "ATENDIDA"
 
 
 class EstadoPrestamo(str, enum.Enum):

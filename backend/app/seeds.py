@@ -51,7 +51,8 @@ from .services.solicitud_service import aceptar_solicitud, crear_solicitud
 PASSWORD_DEMO = "prestamos123"
 
 #: Un usuario por rol (el último tiene dos, para probar la relación N–N y las
-#: dependencias de rol del issue #4).
+#: dependencias de rol del issue #4). No tocar los emails: las solicitudes y
+#: préstamos de ejemplo más abajo los referencian directamente.
 USUARIOS = [
     ("20200001", "Diego Ramírez Cusi", "diego@unsa.edu.pe", [Rol.ESTUDIANTE]),
     ("20200002", "Lucía Mamani Torres", "lucia@unsa.edu.pe", [Rol.DOCENTE]),
@@ -60,6 +61,83 @@ USUARIOS = [
     ("20200006", "Iván Choque Flores", "ivan@unsa.edu.pe", [Rol.ADMINISTRADOR_SISTEMA]),
     ("20200007", "Marta Quispe León", "marta@unsa.edu.pe", [Rol.DOCENTE, Rol.CUSTODIO_CE]),
 ]
+
+#: Personal adicional para llegar al mínimo pedido para la demo (>=5 docentes,
+#: >=2 administradores) sin renombrar los usuarios de arriba. Emails
+#: inventados con la convención nombre.apellido@unsa.edu.pe (no se recibieron
+#: correos reales).
+PERSONAL_EXTRA = [
+    # Docentes
+    ("20200012", "Yuber Elmer Velazco Paredes", "yuber.velazco@unsa.edu.pe", [Rol.DOCENTE]),
+    ("20200013", "Álvaro Henry Mamani Aliaga", "alvaro.mamani@unsa.edu.pe", [Rol.DOCENTE]),
+    ("20200014", "Yessenia Deysi Yari Ramos", "yessenia.yari@unsa.edu.pe", [Rol.DOCENTE]),
+    ("20200015", "Edgar Sarmiento Calisaya", "edgar.sarmiento@unsa.edu.pe", [Rol.DOCENTE]),
+    ("20200016", "Roxana Flores Quispe", "roxana.flores@unsa.edu.pe", [Rol.DOCENTE]),
+    # Custodios de Infraestructura (solo nombre de pila: sin apellido conocido)
+    ("20200017", "Daniela", "daniela@unsa.edu.pe", [Rol.CUSTODIO_INFRA]),
+    ("20200018", "Helmit", "helmit@unsa.edu.pe", [Rol.CUSTODIO_INFRA]),
+    # Dirección / administración de sistemas
+    ("20200019", "Raquel", "raquel@unsa.edu.pe", [Rol.ADMINISTRADOR_SISTEMA]),
+    ("20200020", "Juan Carlos Gutiérrez Cáceres", "juan.gutierrez@unsa.edu.pe", [Rol.ADMINISTRADOR_SISTEMA]),
+]
+
+#: Roster completo de alumnos de la clase (requisito: "todos los alumnos de
+#: la clase registrados"). Emails inventados con la convención
+#: nombre.apellido-paterno@unsa.edu.pe (no se recibieron correos reales).
+#: Formato: (codigo, nombres, email).
+ALUMNOS_CLASE: list[tuple[str, str, str]] = [
+    ("20200021", "Jesus Alberto Alfaro Buiza", "jesus.alfaro@unsa.edu.pe"),
+    ("20200022", "Marco Antonio Armendariz Paredes", "marco.armendariz@unsa.edu.pe"),
+    ("20200023", "Albert Gussepe Blanco Cana", "albert.blanco@unsa.edu.pe"),
+    ("20200024", "Karina Paola Calcina Chuquipalla", "karina.calcina@unsa.edu.pe"),
+    ("20200025", "Diego Canqui Ecos", "diego.canqui@unsa.edu.pe"),
+    ("20200026", "Anderson Samuel Carpio Chura", "anderson.carpio@unsa.edu.pe"),
+    ("20200027", "Moises Robert Ccaso Idme", "moises.ccaso@unsa.edu.pe"),
+    ("20200028", "Elyud Edgar Chayña Calcina", "elyud.chayna@unsa.edu.pe"),
+    ("20200029", "Luis Antonio Chipana Chura", "luis.chipana@unsa.edu.pe"),
+    ("20200030", "Aldair Daniel Condori Ataucuri", "aldair.condori@unsa.edu.pe"),
+    ("20200031", "Stephano Gian Pierre Delgado Chavez", "stephano.delgado@unsa.edu.pe"),
+    ("20200032", "Mauricio Alejandro Farfan Huayta", "mauricio.farfan@unsa.edu.pe"),
+    ("20200033", "Fernando Antonio Gama Llicahua", "fernando.gama@unsa.edu.pe"),
+    ("20200034", "Carlos Enrique Gutierrez Castilla", "carlos.gutierrez@unsa.edu.pe"),
+    ("20200035", "Johan Diego Huamani Sabina", "johan.huamani@unsa.edu.pe"),
+    ("20200036", "Estrella de Jesús Emilia Fabiana Huarsaya Márquez", "estrella.huarsaya@unsa.edu.pe"),
+    ("20200037", "Lizzy Arlette Huayhua Perez", "lizzy.huayhua@unsa.edu.pe"),
+    ("20200038", "Roid Niro Huaylla Guzman", "roid.huaylla@unsa.edu.pe"),
+    ("20200039", "Daysi Jara Arisaca", "daysi.jara@unsa.edu.pe"),
+    ("20200040", "Hellen Grace Juan de Dios Delgado", "hellen.dios@unsa.edu.pe"),
+    ("20200041", "Natalie Marleny Lazo Paxi", "natalie.lazo@unsa.edu.pe"),
+    ("20200042", "Fernando Enrique Llosa Manchego", "fernando.llosa@unsa.edu.pe"),
+    ("20200043", "Mariana Valery Luis Jimenez", "mariana.luis@unsa.edu.pe"),
+    ("20200044", "Diego de Alessandro Mamani Salazar", "diego.mamani@unsa.edu.pe"),
+    ("20200045", "Luis Fernando Morales Tacca", "luis.morales@unsa.edu.pe"),
+    ("20200046", "Neill Elverth Olazabal Chavez", "neill.olazabal@unsa.edu.pe"),
+    ("20200047", "Alvaro Johan Panibra Choctaya", "alvaro.panibra@unsa.edu.pe"),
+    ("20200048", "Javier Alonzo Peñalva Humire", "javier.penalva@unsa.edu.pe"),
+    ("20200049", "Jesus Gustavo Perez Villasante", "jesus.perez@unsa.edu.pe"),
+    ("20200050", "Juan Carlos Postigo Cabana", "juan.postigo@unsa.edu.pe"),
+    ("20200051", "Claudia Roxana Quisocala Cruz", "claudia.quisocala@unsa.edu.pe"),
+    ("20200052", "Sharmely Yesenia Quispe Chavez", "sharmely.quispe@unsa.edu.pe"),
+    ("20200053", "David Augusto Quispe Lloccallasi", "david.quispe@unsa.edu.pe"),
+    ("20200054", "Angelo Josue Quispe Suarez", "angelo.quispe@unsa.edu.pe"),
+    ("20200055", "Job Lorenzo Quispe Torrez", "job.quispe@unsa.edu.pe"),
+    ("20200056", "Luis Enrique Ramos Chambi", "luis.ramos@unsa.edu.pe"),
+    ("20200057", "Rodrigo Abraham Ramos Mamani", "rodrigo.ramos@unsa.edu.pe"),
+    ("20200058", "Omar Joaquin Rivera Olivera", "omar.rivera@unsa.edu.pe"),
+    ("20200059", "Edu Andre Sucari Ccansaya", "edu.sucari@unsa.edu.pe"),
+    ("20200060", "Lizeth Angelica Tito Vilca", "lizeth.tito@unsa.edu.pe"),
+    ("20200061", "Jhair Alejandro Torres Chavez", "jhair.torres@unsa.edu.pe"),
+    ("20200062", "Micaela Belen Uribe Zuñiga", "micaela.uribe@unsa.edu.pe"),
+    ("20200063", "Ronald Reynaldo Valdez Agüero", "ronald.valdez@unsa.edu.pe"),
+    ("20200064", "Diego Mauricio Villanueva Flores", "diego.villanueva@unsa.edu.pe"),
+    ("20200065", "Marving Alonzo Zamata Huaracha", "marving.zamata@unsa.edu.pe"),
+    ("20200066", "Eduardo Josue Zela Quispe", "eduardo.zela@unsa.edu.pe"),
+]
+
+
+def _todos_los_usuarios() -> list[tuple[str, str, str, list[Rol]]]:
+    alumnos = [(codigo, nombres, email, [Rol.ESTUDIANTE]) for codigo, nombres, email in ALUMNOS_CLASE]
+    return USUARIOS + PERSONAL_EXTRA + alumnos
 
 
 def _recursos() -> list[Recurso]:
@@ -165,13 +243,61 @@ def _recursos() -> list[Recurso]:
             estado=EstadoRecurso.DISPONIBLE,
             codigo_patrimonial="PAT-2210", requiere_aval=False,
         ),
+        # --- Relleno para llegar al mínimo de 20 artículos en catálogo ---
+        Libro(
+            codigo="LIB-007", nombre="Estructuras de Datos en Java",
+            descripcion="Estructuras de datos clásicas con ejemplos en Java",
+            ubicacion="Estante A-2", gestor=Gestor.CENTRO_ESTUDIANTES,
+            estado=EstadoRecurso.DISPONIBLE,
+            isbn="9780133976899", autor="Frank M. Carrano", categoria="Algoritmos",
+        ),
+        Libro(
+            codigo="LIB-008", nombre="Redes de Computadoras",
+            descripcion="Arquitectura de redes y protocolos TCP/IP",
+            ubicacion="Estante A-5", gestor=Gestor.CENTRO_ESTUDIANTES,
+            estado=EstadoRecurso.DISPONIBLE,
+            isbn="9780132126953", autor="Andrew S. Tanenbaum", categoria="Redes",
+        ),
+        Libro(
+            codigo="LIB-009", nombre="Sistemas Operativos Modernos",
+            descripcion="Conceptos de procesos, memoria y sistemas de archivos",
+            ubicacion="Estante A-6", gestor=Gestor.CENTRO_ESTUDIANTES,
+            estado=EstadoRecurso.DISPONIBLE,
+            isbn="9780133591620", autor="Andrew S. Tanenbaum", categoria="Sistemas",
+        ),
+        ImplementoDeportivo(
+            codigo="DEP-006", nombre="Balón de básquet",
+            descripcion="Balón oficial de básquet",
+            ubicacion="Depósito CE", gestor=Gestor.CENTRO_ESTUDIANTES,
+            estado=EstadoRecurso.DISPONIBLE, tipo_deportivo="Básquet",
+        ),
+        ImplementoDeportivo(
+            codigo="DEP-007", nombre="Juego de cartas UNO",
+            descripcion="Mazo completo para la sala de estudiantes",
+            ubicacion="Sala de estudiantes", gestor=Gestor.CENTRO_ESTUDIANTES,
+            estado=EstadoRecurso.DISPONIBLE, tipo_deportivo="Juegos de mesa",
+        ),
+        ImplementoAcademico(
+            codigo="ACA-004", nombre="Cámara web Logitech",
+            descripcion="Cámara web USB para videoconferencias",
+            ubicacion="Laboratorio 2", gestor=Gestor.INFRAESTRUCTURA,
+            estado=EstadoRecurso.DISPONIBLE,
+            codigo_patrimonial="PAT-3305", requiere_aval=False,
+        ),
+        ImplementoAcademico(
+            codigo="ACA-005", nombre="Multímetro digital",
+            descripcion="Multímetro para prácticas de electrónica",
+            ubicacion="Laboratorio 1", gestor=Gestor.INFRAESTRUCTURA,
+            estado=EstadoRecurso.DISPONIBLE,
+            codigo_patrimonial="PAT-3410", requiere_aval=False,
+        ),
     ]
 
 
 def _sembrar_usuarios(db: Session) -> int:
     existentes = set(db.scalars(select(Usuario.email)))
     nuevos = 0
-    for codigo, nombres, email, roles in USUARIOS:
+    for codigo, nombres, email, roles in _todos_los_usuarios():
         if email in existentes:
             continue
         usuario = Usuario(
@@ -307,6 +433,9 @@ def _sembrar_prestamos(db: Session) -> int:
         ("LIB-005", ModalidadUso.RETIRO_TEMPORAL, 7, None, "DANADO"),
         ("DEP-005", ModalidadUso.RETIRO_TEMPORAL, 1, None, "PERDIDO"),
         ("LIB-006", ModalidadUso.RETIRO_TEMPORAL, -3, None, "OK_TARDE"),
+        # Relleno para llegar al mínimo de 5 artículos prestados (activos).
+        ("LIB-007", ModalidadUso.RETIRO_TEMPORAL, 10, None, None),
+        ("DEP-006", ModalidadUso.EN_SITIO, 5, None, None),
     )
     nuevos = 0
     for codigo, modalidad, dias, garantia, resultado in ejemplos:

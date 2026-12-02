@@ -362,7 +362,10 @@ la lista completa de roles y no permite quitar el rol del último administrador 
 |---|---|---|---|
 | POST | `/api/reservas` | autenticado (sin sanción) | Crear reserva con validación temporal y cola FIFO |
 | GET | `/api/reservas?mias=true` | autenticado | Mis reservas |
-| DELETE | `/api/reservas/{id}` | dueño de la reserva | Cancelar |
+| GET | `/api/reservas?recurso_id=` | custodios / administrador | Cola de un recurso puntual (`PENDIENTE`+`CONFIRMADA`, FIFO) |
+| GET | `/api/reservas` (sin filtros) | custodios / administrador | Cola de todo lo que el rol administra |
+| POST | `/api/reservas/{id}/confirmar` | CUSTODIO_CE / CUSTODIO_INFRA (según `gestor` del recurso) | Confirma una `PENDIENTE`; arranca el plazo de 72h para recogerla |
+| DELETE | `/api/reservas/{id}` | dueño de la reserva | Cancelar (solo si sigue `PENDIENTE`) |
 
 ```jsonc
 // POST /api/reservas  -> 201
@@ -370,11 +373,13 @@ la lista completa de roles y no permite quitar el rol del último administrador 
 // "tipo" es opcional (default SIMPLE); valida tipo↔recurso y no altera el orden FIFO
 ```
 
-La API actual crea, lista y cancela reservas y valida que la fecha/franja no hayan pasado.
-El tipo solo se valida durante el alta y no se persiste en la tabla `reserva`; por eso la
-confirmación del custodio y la conversión de una reserva en préstamo requieren una decisión
-de esquema e integración posterior. Una sanción vigente sí bloquea la creación de reservas
-y solicitudes, con respuesta HTTP 409.
+Ciclo de vida: `PENDIENTE` → (custodio confirma) → `CONFIRMADA` → (se recoge dentro de
+72h, registrando el préstamo con este `reserva_id`, ver §4.4/§4.5) → `ATENDIDA`. Si la
+franja pasa sin confirmarse, o el plazo de recogida pasa sin recogerla, la reserva vence
+sola (`VENCIDA`); el vencimiento se evalúa de forma perezosa al consultar, igual que las
+sanciones (sin job en segundo plano). El tipo solo se valida durante el alta y no se
+persiste en la tabla `reserva`. Una sanción vigente sigue bloqueando la creación de
+reservas y solicitudes, con respuesta HTTP 409.
 
 ### 4.4 Préstamos / Devoluciones (RF3) — issues #29, #30, #31
 | Método | Ruta | Rol | Descripción |
@@ -553,17 +558,30 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
   actor E as Estudiante
+  actor C as Custodio
   participant API as FastAPI
   participant R as reserva_service
+  participant PS as prestamo_service
   participant DB as PostgreSQL
   E->>API: POST /api/reservas (recurso, fecha, franja)
   API->>R: crear_reserva(...)
   R->>DB: usuario sin sanción activa?
   R->>R: validar fecha/franja y conservar el orden FIFO
   R->>DB: INSERT reserva (PENDIENTE)
-  Note over R,DB: al llegar la franja, un custodio confirma
   API-->>E: 201 reserva creada
-  Note over API,DB: La API actual implementa crear, consultar y cancelar reservas. La confirmación por custodio y su derivación en préstamo quedan pendientes de integrar con el tipo de préstamo y la solicitud.
+  Note over C,API: la reserva aparece en la cola del custodio al llegar la franja
+  C->>API: POST /api/reservas/{id}/confirmar
+  API->>R: confirmar_reserva(...)
+  R->>R: vencer reservas expiradas (perezoso) y exigir estado PENDIENTE
+  R->>DB: UPDATE reserva (CONFIRMADA, fecha_limite_recogida = ahora + 72h)
+  API-->>C: 200 reserva confirmada
+  Note over E,C: el usuario recoge el recurso dentro del plazo
+  E->>API: POST /api/prestamos (reserva_id) o POST /api/solicitudes/{id}/aceptar
+  API->>PS: crear_prestamo(..., reserva_id)
+  PS->>R: validar reserva CONFIRMADA y que corresponda a recurso/prestatario
+  PS->>DB: INSERT prestamo (ACTIVO) + UPDATE reserva (ATENDIDA)
+  API-->>E: 201 préstamo creado
+  Note over R,DB: si nadie confirma la franja, o nadie recoge dentro de las 72h, la reserva vence sola (VENCIDA) de forma perezosa — sin job en segundo plano
 ```
 
 ### 7.4 Solicitud académica POR_CURSO / EXCEPCIONAL (RF4)

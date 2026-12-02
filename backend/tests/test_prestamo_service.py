@@ -5,7 +5,9 @@ import pytest
 from app.models import (
     EstadoPrestamo,
     EstadoRecurso,
+    EstadoReserva,
     ModalidadUso,
+    Rol,
     TipoPrestamo,
     TipoRecurso,
 )
@@ -15,12 +17,22 @@ from app.services.prestamo_service import (
     crear_prestamo,
     registrar_devolucion,
 )
+from app.services.reserva_service import confirmar_reserva, crear_reserva
 from .helpers import crear_recurso, crear_usuario
 
 # Martes 10:00 Lima: dentro del horario de Centro de Estudiantes/Infraestructura
 # (8:00-19:00, lunes a viernes), para que estos tests no dependan de la hora
 # real en que corre la suite.
 AHORA_LABORAL = datetime(2026, 6, 9, 10, 0, tzinfo=ZONA_LIMA)
+
+
+def _fecha_futura_lima():
+    """Mañana en hora Lima, saltando sábado/domingo (igual que en
+    test_reserva_service.py): crear_reserva valida contra la hora real."""
+    fecha = datetime.now(ZONA_LIMA).date() + timedelta(days=1)
+    while fecha.weekday() >= 5:
+        fecha += timedelta(days=1)
+    return fecha
 
 
 def test_crea_prestamo_y_actualiza_estado_del_recurso(db_session):
@@ -241,3 +253,91 @@ def test_fecha_limite_libro_simple_nunca_necesita_correccion(db_session):
     )
 
     assert prestamo.fecha_limite.weekday() == martes.weekday()
+
+
+# --- Puente Reserva -> Prestamo -------------------------------------------------
+
+
+def test_crear_prestamo_con_reserva_confirmada_la_marca_atendida(db_session):
+    prestatario = crear_usuario(db_session, "RESERVA-OK")
+    custodio = crear_usuario(db_session, "RESERVA-OK-CUST")
+    custodio.roles.append(Rol.CUSTODIO_CE)
+    db_session.commit()
+    recurso = crear_recurso(db_session, TipoRecurso.LIBRO, "RESERVA-OK")
+    reserva = crear_reserva(
+        db_session,
+        usuario_id=prestatario.id,
+        recurso_id=recurso.id,
+        fecha=_fecha_futura_lima(),
+        franja="10:00-12:00",
+    )
+    confirmar_reserva(db_session, reserva_id=reserva.id, custodio_id=custodio.id)
+
+    prestamo = crear_prestamo(
+        db_session,
+        recurso_id=recurso.id,
+        prestatario_id=prestatario.id,
+        registrado_por_id=custodio.id,
+        tipo_prestamo=TipoPrestamo.SIMPLE,
+        modalidad_uso=ModalidadUso.EN_SITIO,
+        reserva_id=reserva.id,
+        ahora=AHORA_LABORAL,
+    )
+
+    assert prestamo.reserva_id == reserva.id
+    db_session.refresh(reserva)
+    assert reserva.estado == EstadoReserva.ATENDIDA
+
+
+def test_crear_prestamo_rechaza_reserva_no_confirmada(db_session):
+    prestatario = crear_usuario(db_session, "RESERVA-PEND")
+    custodio = crear_usuario(db_session, "RESERVA-PEND-CUST")
+    recurso = crear_recurso(db_session, TipoRecurso.LIBRO, "RESERVA-PEND")
+    reserva = crear_reserva(
+        db_session,
+        usuario_id=prestatario.id,
+        recurso_id=recurso.id,
+        fecha=_fecha_futura_lima(),
+        franja="10:00-12:00",
+    )
+
+    with pytest.raises(ConflictoPrestamo, match="no está confirmada"):
+        crear_prestamo(
+            db_session,
+            recurso_id=recurso.id,
+            prestatario_id=prestatario.id,
+            registrado_por_id=custodio.id,
+            tipo_prestamo=TipoPrestamo.SIMPLE,
+            modalidad_uso=ModalidadUso.EN_SITIO,
+            reserva_id=reserva.id,
+            ahora=AHORA_LABORAL,
+        )
+
+
+def test_crear_prestamo_rechaza_reserva_de_otro_usuario(db_session):
+    dueno_reserva = crear_usuario(db_session, "RESERVA-OTRO")
+    otro_prestatario = crear_usuario(db_session, "RESERVA-OTRO-2")
+    custodio = crear_usuario(db_session, "RESERVA-OTRO-CUST")
+    custodio.roles.append(Rol.CUSTODIO_CE)
+    db_session.commit()
+    recurso = crear_recurso(db_session, TipoRecurso.LIBRO, "RESERVA-OTRO")
+    reserva = crear_reserva(
+        db_session,
+        usuario_id=dueno_reserva.id,
+        recurso_id=recurso.id,
+        fecha=_fecha_futura_lima(),
+        franja="10:00-12:00",
+    )
+    confirmar_reserva(db_session, reserva_id=reserva.id, custodio_id=custodio.id)
+
+    with pytest.raises(ConflictoPrestamo, match="no está confirmada"):
+        crear_prestamo(
+            db_session,
+            recurso_id=recurso.id,
+            prestatario_id=otro_prestatario.id,
+            registrado_por_id=custodio.id,
+            tipo_prestamo=TipoPrestamo.SIMPLE,
+            modalidad_uso=ModalidadUso.EN_SITIO,
+            reserva_id=reserva.id,
+            ahora=AHORA_LABORAL,
+        )

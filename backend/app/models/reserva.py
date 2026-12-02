@@ -33,6 +33,11 @@ class Reserva(Base):
     prioridad: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default=text("0")
     )
+    # Se llena al confirmar (PENDIENTE -> CONFIRMADA): plazo para que el
+    # usuario recoja antes de que la reserva venza sola (ver reserva_service).
+    fecha_limite_recogida: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

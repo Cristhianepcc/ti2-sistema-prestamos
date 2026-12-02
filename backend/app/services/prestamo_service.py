@@ -155,6 +155,19 @@ def crear_prestamo(
 
     _validar_sancion_activa(db, prestatario_id)
 
+    reserva: Reserva | None = None
+    if reserva_id is not None:
+        reserva = db.get(Reserva, reserva_id)
+        if (
+            reserva is None
+            or reserva.recurso_id != recurso_id
+            or reserva.usuario_id != prestatario_id
+            or reserva.estado != EstadoReserva.CONFIRMADA
+        ):
+            raise ConflictoPrestamo(
+                "La reserva no está confirmada o no corresponde a este préstamo"
+            )
+
     if fecha_limite is None:
         fecha_limite = _calcular_fecha_limite(recurso.tipo_recurso, tipo_prestamo, ahora)
 
@@ -173,6 +186,8 @@ def crear_prestamo(
     )
     recurso.estado = EstadoRecurso.PRESTADO
     db.add(prestamo)
+    if reserva is not None:
+        reserva.estado = EstadoReserva.ATENDIDA
 
     try:
         db.flush()

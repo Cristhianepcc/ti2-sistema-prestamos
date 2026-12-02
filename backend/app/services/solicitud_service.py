@@ -7,7 +7,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from ..models.enums import (
-    EstadoReserva,
     EstadoSolicitud,
     Gestor,
     ModalidadUso,
@@ -333,21 +332,9 @@ def aceptar_solicitud(
             f"La solicitud debe estar en estado {estado_requerido.value} para aceptarse"
         )
 
-    if reserva_id is not None:
-        from ..models.reserva import Reserva
-
-        reserva = db.get(Reserva, reserva_id)
-        if (
-            reserva is None
-            or reserva.usuario_id != solicitud.solicitante_id
-            or reserva.recurso_id != solicitud.recurso_id
-            or reserva.estado
-            not in (EstadoReserva.PENDIENTE, EstadoReserva.CONFIRMADA)
-        ):
-            # La reserva no es requisito del flujo RF4. La validación detallada de
-            # su ciclo corresponde a la integración RF2.
-            raise ConflictoSolicitud("La reserva no corresponde a esta solicitud")
-
+    # La validación y el cierre del ciclo de la reserva (CONFIRMADA -> ATENDIDA)
+    # viven en `prestamo_service.crear_prestamo`, que es la única fuente de
+    # verdad para cualquier préstamo que nazca de una reserva.
     try:
         prestamo = crear_prestamo(
             db,

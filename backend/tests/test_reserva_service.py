@@ -2,9 +2,11 @@ from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
-from app.models import EstadoRecurso, TipoPrestamo, TipoRecurso
+from app.models import EstadoRecurso, Reserva, Rol, TipoPrestamo, TipoRecurso
 from app.services.reserva_service import (
     ConflictoReserva,
+    PermisoReserva,
+    confirmar_reserva,
     crear_reserva,
     listar_cola_reservas,
     validar_fecha_franja,
@@ -227,3 +229,123 @@ def test_rechaza_reservar_recurso_en_mantenimiento(db_session):
             fecha=fecha_futura_lima(),
             franja="10:00-12:00",
         )
+
+
+# --- Confirmación (puente reserva -> préstamo) --------------------------------
+
+
+def test_confirma_reserva_pendiente_y_fija_plazo_de_recogida(db_session):
+    usuario = crear_usuario(db_session, "CONFIRMA")
+    custodio = crear_usuario(db_session, "CONFIRMA-CUST")
+    custodio.roles.append(Rol.CUSTODIO_CE)
+    db_session.commit()
+    recurso = crear_recurso(db_session, TipoRecurso.LIBRO, "CONFIRMA")
+    reserva = crear_reserva(
+        db_session,
+        usuario_id=usuario.id,
+        recurso_id=recurso.id,
+        fecha=fecha_futura_lima(),
+        franja="10:00-12:00",
+    )
+    ahora = datetime(2026, 6, 10, 9, 0, tzinfo=timezone(timedelta(hours=-5)))
+
+    confirmada = confirmar_reserva(
+        db_session, reserva_id=reserva.id, custodio_id=custodio.id, ahora=ahora
+    )
+
+    assert confirmada.estado == EstadoReserva.CONFIRMADA
+    # Se guarda en UTC; SQLite devuelve el datetime sin tzinfo al releerlo.
+    limite_esperado_utc = ahora.astimezone(timezone.utc).replace(tzinfo=None) + timedelta(
+        hours=72
+    )
+    assert confirmada.fecha_limite_recogida == limite_esperado_utc
+
+
+def test_confirmar_reserva_rechaza_custodio_de_otro_gestor(db_session):
+    usuario = crear_usuario(db_session, "CONFIRMA-ROL")
+    custodio_equivocado = crear_usuario(db_session, "CONFIRMA-ROL-CUST")
+    custodio_equivocado.roles.append(Rol.CUSTODIO_CE)
+    db_session.commit()
+    # ACADEMICO lo administra INFRAESTRUCTURA, no Centro de Estudiantes.
+    recurso = crear_recurso(db_session, TipoRecurso.ACADEMICO, "CONFIRMA-ROL")
+    reserva = crear_reserva(
+        db_session,
+        usuario_id=usuario.id,
+        recurso_id=recurso.id,
+        fecha=fecha_futura_lima(),
+        franja="10:00-12:00",
+        tipo=TipoPrestamo.POR_CURSO,
+    )
+
+    with pytest.raises(PermisoReserva, match="no administra"):
+        confirmar_reserva(
+            db_session, reserva_id=reserva.id, custodio_id=custodio_equivocado.id
+        )
+
+
+def test_confirmar_reserva_rechaza_estado_no_pendiente(db_session):
+    usuario = crear_usuario(db_session, "CONFIRMA-ESTADO")
+    custodio = crear_usuario(db_session, "CONFIRMA-ESTADO-CUST")
+    custodio.roles.append(Rol.CUSTODIO_CE)
+    db_session.commit()
+    recurso = crear_recurso(db_session, TipoRecurso.LIBRO, "CONFIRMA-ESTADO")
+    reserva = crear_reserva(
+        db_session,
+        usuario_id=usuario.id,
+        recurso_id=recurso.id,
+        fecha=fecha_futura_lima(),
+        franja="10:00-12:00",
+    )
+    confirmar_reserva(db_session, reserva_id=reserva.id, custodio_id=custodio.id)
+
+    with pytest.raises(ConflictoReserva, match="PENDIENTE"):
+        confirmar_reserva(db_session, reserva_id=reserva.id, custodio_id=custodio.id)
+
+
+def test_vence_reserva_confirmada_sin_recoger_a_tiempo(db_session):
+    usuario = crear_usuario(db_session, "VENCE-CONF")
+    custodio = crear_usuario(db_session, "VENCE-CONF-CUST")
+    custodio.roles.append(Rol.CUSTODIO_CE)
+    db_session.commit()
+    recurso = crear_recurso(db_session, TipoRecurso.LIBRO, "VENCE-CONF")
+    reserva = crear_reserva(
+        db_session,
+        usuario_id=usuario.id,
+        recurso_id=recurso.id,
+        fecha=fecha_futura_lima(),
+        franja="10:00-12:00",
+    )
+    confirmada = confirmar_reserva(
+        db_session, reserva_id=reserva.id, custodio_id=custodio.id
+    )
+    # Forzamos que el plazo de recogida ya pasó, sin esperar 72h reales.
+    confirmada.fecha_limite_recogida = datetime.now(timezone.utc) - timedelta(hours=1)
+    db_session.commit()
+
+    cola = listar_cola_reservas(db_session, recurso.id)
+
+    assert reserva.id not in [r.id for r in cola]
+    db_session.refresh(reserva)
+    assert reserva.estado == EstadoReserva.VENCIDA
+
+
+def test_vence_reserva_pendiente_cuya_franja_ya_paso_sin_confirmar(db_session):
+    usuario = crear_usuario(db_session, "VENCE-PEND")
+    recurso = crear_recurso(db_session, TipoRecurso.LIBRO, "VENCE-PEND")
+    # Se inserta directo (sin pasar por crear_reserva) porque la validación de
+    # fecha/franja de crear_reserva no deja crear una reserva ya en el pasado.
+    reserva = Reserva(
+        usuario_id=usuario.id,
+        recurso_id=recurso.id,
+        fecha=date(2020, 1, 2),
+        franja="10:00-12:00",
+        estado=EstadoReserva.PENDIENTE,
+    )
+    db_session.add(reserva)
+    db_session.commit()
+
+    cola = listar_cola_reservas(db_session, recurso.id)
+
+    assert reserva.id not in [r.id for r in cola]
+    db_session.refresh(reserva)
+    assert reserva.estado == EstadoReserva.VENCIDA

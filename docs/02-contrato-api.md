@@ -481,10 +481,11 @@ Requiere autenticación mediante `Authorization: Bearer <access_token>`.
 }
 ```
 
-La reserva debe corresponder a un recurso no disponible. La versión actual del API no
-implementa todavía la confirmación de entrega por el custodio ni la conversión automática
-de la reserva en préstamo; tampoco enlaza una solicitud rechazada por indisponibilidad con
-una reserva. Ver la limitación documentada en `01-sdd.md` §7.3.
+La reserva debe corresponder a un recurso no disponible. El puente hacia el préstamo
+es: un custodio confirma la reserva (`POST /api/reservas/{id}/confirmar`, más abajo),
+y luego la recoge dentro del plazo registrando el préstamo (`POST /api/prestamos` o
+`POST /api/solicitudes/{id}/aceptar`, Anexo RF3/RF4, con `reserva_id`). Sigue sin
+enlazar una solicitud rechazada por indisponibilidad con una reserva automáticamente.
 
 | Campo | Tipo | Obligatorio | Notas |
 |---|---|---|---|
@@ -511,13 +512,26 @@ Devuelve un objeto `ReservaPublica`:
   "franja": "10:00-12:00",
   "estado": "PENDIENTE",
   "prioridad": 0,
+  "fecha_limite_recogida": null,
   "created_at": "2099-09-24T15:30:00-05:00"
 }
 ```
 
-`recurso` es el mismo objeto `RecursoPublico` que devuelve `GET /api/recursos` (docs/02-contrato-api.md Sección 3); se incluye anidado para que el frontend no tenga que pedir el catálogo completo solo para mostrar el nombre.
+`recurso` es el mismo objeto `RecursoPublico` que devuelve `GET /api/recursos` (docs/02-contrato-api.md Sección 3); se incluye anidado para que el frontend no tenga que pedir el catálogo completo solo para mostrar el nombre. `fecha_limite_recogida` es `null` hasta que se confirma (ver `POST /api/reservas/{id}/confirmar`).
 
-`EstadoReserva`: `PENDIENTE`, `CONFIRMADA`, `CANCELADA` o `VENCIDA`.
+`EstadoReserva`: `PENDIENTE`, `CONFIRMADA`, `CANCELADA`, `VENCIDA` o `ATENDIDA`.
+
+| Estado | Significado |
+|---|---|
+| `PENDIENTE` | Creada, en cola FIFO del recurso |
+| `CONFIRMADA` | Un custodio la confirmó; el usuario tiene 72 horas para recogerla antes de que venza sola |
+| `ATENDIDA` | Se recogió a tiempo: ya existe un `Prestamo` con esta reserva como origen |
+| `VENCIDA` | Pasó su franja sin confirmarse, o pasó el plazo de recogida tras confirmarse, sin atenderse |
+| `CANCELADA` | El propio dueño la canceló (solo posible en `PENDIENTE`) |
+
+El vencimiento (`VENCIDA`) se evalúa de forma perezosa, igual que la expiración de
+sanciones: no hay ningún proceso en segundo plano, se recalcula en cada `POST`/`GET`
+de este anexo.
 
 ### Errores de `POST /api/reservas`
 
@@ -539,16 +553,52 @@ La expiración se evalúa en las operaciones protegidas y al consultar el histor
 las 72 horas, la sanción deja de bloquear; el siguiente acceso registra además el evento
 `VENCIDA` y cambia `activa` a `false`. No se ejecuta un proceso en segundo plano.
 
-### GET `/api/reservas?mias=true` — Mis reservas
+### GET `/api/reservas` — Listar reservas
 
-Requiere autenticación. El parámetro `mias` es obligatorio y debe ser `true`. Devuelve un array de objetos `ReservaPublica`, con la misma estructura de reserva del `POST`; si no hay reservas, devuelve `[]`.
+Requiere autenticación. El comportamiento depende de los query params:
+
+| Query | Quién puede | Qué devuelve |
+|---|---|---|
+| `mias=true` | Cualquier usuario autenticado | Las reservas propias, cualquier estado. Tiene prioridad: si se envía junto a `recurso_id`, se ignora `recurso_id`. |
+| `recurso_id=<id>` (sin `mias=true`) | `CUSTODIO_CE`, `CUSTODIO_INFRA` o `ADMINISTRADOR_SISTEMA` | La cola de ese recurso puntual: reservas `PENDIENTE` y `CONFIRMADA`, orden FIFO (`created_at` ascendente, `id` desempata). |
+| Ninguno de los dos | `CUSTODIO_CE`, `CUSTODIO_INFRA` o `ADMINISTRADOR_SISTEMA` | La cola de todos los recursos que administra según su(s) rol(es) (`CUSTODIO_CE` → recursos de Centro de Estudiantes, `CUSTODIO_INFRA` → de Infraestructura). Un `ADMINISTRADOR_SISTEMA` sin ninguno de esos dos roles recibe `[]`: la supervisión no sustituye a ser el custodio real de algún gestor. |
+| Ninguno de los dos | Cualquier otro usuario | `403` |
+
+Cada modo vence perezosamente (igual que `POST /api/reservas`) las reservas que correspondan antes de listar. Devuelve un array de objetos `ReservaPublica` (misma estructura que el `POST`); `[]` si no hay resultados.
 
 | Código | Cuándo |
 |---|---|
-| `200` | Devuelve las reservas del usuario autenticado |
+| `200` | Devuelve el listado según el modo aplicado |
 | `401` | Falta el token o es inválido/expiró |
-| `403` | Se solicita `mias=false` |
-| `422` | Falta `mias` o su valor no es booleano |
+| `403` | No se envía `mias=true` y el usuario no tiene rol de custodio ni de administrador |
+| `422` | `mias` o `recurso_id` no cumplen su tipo (`bool`/`int`) |
+
+### POST `/api/reservas/{id}/confirmar` — Confirmar una reserva
+
+Requiere rol `CUSTODIO_CE` o `CUSTODIO_INFRA` — el que administra el recurso de la
+reserva, según `Recurso.gestor` (mismo criterio que el resto del contrato). A
+diferencia de `GET /api/reservas`, `ADMINISTRADOR_SISTEMA` no puede confirmar por sí
+mismo: tiene visibilidad de la cola, pero no la capacidad de operarla si no es también
+`CUSTODIO_CE`/`CUSTODIO_INFRA`.
+
+No recibe body. Solo se puede confirmar una reserva en estado `PENDIENTE`. Al
+confirmarla: `estado` pasa a `CONFIRMADA` y se fija
+`fecha_limite_recogida = ahora + 72 horas` — el plazo que tiene el usuario para
+recogerla (registrando el préstamo con este `reserva_id`, ver Anexo RF3/RF4,
+`POST /api/prestamos` o `POST /api/solicitudes/{id}/aceptar`) antes de que venza sola.
+
+### Response `200`
+
+Devuelve el objeto `ReservaPublica` actualizado (mismo formato que el `POST` de
+creación), con `estado: "CONFIRMADA"` y `fecha_limite_recogida` ya con valor.
+
+| Código | Cuándo |
+|---|---|
+| `200` | La reserva estaba `PENDIENTE` y queda `CONFIRMADA` |
+| `401` | Falta el token o es inválido/expiró |
+| `403` | El usuario no tiene `CUSTODIO_CE`/`CUSTODIO_INFRA`, o tiene el rol pero no administra el recurso de esta reserva (p. ej. `CUSTODIO_CE` sobre un recurso de Infraestructura) |
+| `404` | La reserva no existe |
+| `409` | La reserva no está en estado `PENDIENTE` (ya está `CONFIRMADA`, `VENCIDA`, `ATENDIDA` o `CANCELADA`) |
 
 ### DELETE `/api/reservas/{id}` — Cancelar una reserva
 

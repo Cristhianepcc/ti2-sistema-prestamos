@@ -96,6 +96,7 @@ const ETIQUETA_ESTADO = {
 const ETIQUETA_RESERVA = {
   PENDIENTE: { texto: "Pendiente", color: "warn" },
   CONFIRMADA: { texto: "Confirmada", color: "ok" },
+  ATENDIDA: { texto: "Atendida", color: "neutral" },
   CANCELADA: { texto: "Cancelada", color: "neutral" },
   VENCIDA: { texto: "Vencida", color: "danger" },
 };

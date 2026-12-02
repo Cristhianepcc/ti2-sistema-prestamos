@@ -35,4 +35,7 @@ class ReservaPublica(BaseModel):
     franja: str
     estado: EstadoReserva
     prioridad: int
+    # Solo tiene valor desde que se confirma (PENDIENTE -> CONFIRMADA): plazo
+    # para recoger antes de que la reserva venza sola.
+    fecha_limite_recogida: datetime | None
     created_at: datetime

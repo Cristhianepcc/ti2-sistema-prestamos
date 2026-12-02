@@ -20,6 +20,21 @@ class UltimoAdministrador(Exception):
     """No se puede quitar el último rol de administrador activo."""
 
 
+def _administradores_activos(db: Session, *, excluir_usuario_id: int | None = None) -> int:
+    consulta = (
+        select(func.count())
+        .select_from(UsuarioRol)
+        .join(Usuario, Usuario.id == UsuarioRol.usuario_id)
+        .where(
+            Usuario.activo.is_(True),
+            UsuarioRol.rol == Rol.ADMINISTRADOR_SISTEMA,
+        )
+    )
+    if excluir_usuario_id is not None:
+        consulta = consulta.where(Usuario.id != excluir_usuario_id)
+    return db.scalar(consulta)
+
+
 def listar_usuarios(db: Session) -> list[Usuario]:
     """Lista usuarios de forma estable; el schema público excluye datos sensibles."""
     consulta = select(Usuario).order_by(Usuario.nombres.asc(), Usuario.id.asc())
@@ -85,20 +100,11 @@ def actualizar_roles(db: Session, *, usuario_id: int, roles: list[Rol]) -> Usuar
         usuario.activo
         and Rol.ADMINISTRADOR_SISTEMA in roles_actuales
         and Rol.ADMINISTRADOR_SISTEMA not in roles_deseados
+        and _administradores_activos(db) <= 1
     ):
-        administradores_activos = db.scalar(
-            select(func.count())
-            .select_from(UsuarioRol)
-            .join(Usuario, Usuario.id == UsuarioRol.usuario_id)
-            .where(
-                Usuario.activo.is_(True),
-                UsuarioRol.rol == Rol.ADMINISTRADOR_SISTEMA,
-            )
+        raise UltimoAdministrador(
+            "No se puede quitar el rol del último administrador activo"
         )
-        if administradores_activos <= 1:
-            raise UltimoAdministrador(
-                "No se puede quitar el rol del último administrador activo"
-            )
 
     for rol in roles_actuales - roles_deseados:
         usuario.roles.remove(rol)
@@ -106,6 +112,36 @@ def actualizar_roles(db: Session, *, usuario_id: int, roles: list[Rol]) -> Usuar
         if rol not in roles_actuales:
             usuario.roles.append(rol)
 
+    try:
+        db.commit()
+        db.refresh(usuario)
+    except IntegrityError:
+        db.rollback()
+        raise
+
+    return usuario
+
+
+def cambiar_estado_usuario(db: Session, *, usuario_id: int, activo: bool) -> Usuario:
+    """Activa o desactiva una cuenta; una cuenta inactiva no puede autenticarse
+    (get_current_user/login la rechazan con 401) aunque su token siga vigente."""
+    usuario = db.get(Usuario, usuario_id)
+    if usuario is None:
+        raise UsuarioNoEncontrado("Usuario no encontrado")
+
+    if usuario.activo == activo:
+        return usuario
+
+    if (
+        not activo
+        and Rol.ADMINISTRADOR_SISTEMA in usuario.roles
+        and _administradores_activos(db, excluir_usuario_id=usuario_id) < 1
+    ):
+        raise UltimoAdministrador(
+            "No se puede desactivar al último administrador activo"
+        )
+
+    usuario.activo = activo
     try:
         db.commit()
         db.refresh(usuario)

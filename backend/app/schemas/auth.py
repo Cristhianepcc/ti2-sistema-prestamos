@@ -23,7 +23,9 @@ class LoginRequest(BaseModel):
 class UsuarioPublico(BaseModel):
     """Datos del usuario que sí se exponen en las respuestas.
 
-    Deja fuera `password_hash` y `activo` a propósito.
+    Deja fuera `password_hash` a propósito. `activo` sí se expone (RF7): el
+    panel de usuarios lo necesita para mostrar el estado de la cuenta y
+    decidir si ofrece "activar" o "desactivar".
     """
 
     model_config = ConfigDict(from_attributes=True)
@@ -33,6 +35,7 @@ class UsuarioPublico(BaseModel):
     nombres: str
     email: EmailStr
     roles: list[Rol]
+    activo: bool
 
     @field_validator("roles", mode="before")
     @classmethod

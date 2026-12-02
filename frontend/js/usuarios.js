@@ -42,6 +42,12 @@ function rolesCheckboxHTML(seleccionados = []) {
   ).join("");
 }
 
+function badgeActivo(activo) {
+  return activo
+    ? `<span class="badge ok">Activo</span>`
+    : `<span class="badge danger">Inactivo</span>`;
+}
+
 function textoRoles(roles) {
   if (!roles || roles.length === 0) return "Sin roles";
   return roles
@@ -63,11 +69,12 @@ function pintarUsuarios() {
     showEmpty(
       tablaUsuarios,
       usuarios.length ? "No hay usuarios que coincidan con la búsqueda." : "Aún no hay usuarios registrados.",
-      5
+      6
     );
     return;
   }
 
+  const propio = currentUser();
   tablaUsuarios.innerHTML = filtrados
     .map(
       (usuario) => `
@@ -76,12 +83,18 @@ function pintarUsuarios() {
           <td>${esc(usuario.nombres)}</td>
           <td>${esc(usuario.email)}</td>
           <td>${textoRoles(usuario.roles)}</td>
-          <td>
+          <td>${badgeActivo(usuario.activo)}</td>
+          <td><div class="acciones-tabla">
             <button type="button" class="btn btn-ghost btn-sm"
                     data-accion="roles" data-usuario-id="${esc(usuario.id)}">
               Gestionar roles
             </button>
-          </td>
+            <button type="button" class="btn btn-ghost btn-sm"
+                    data-accion="toggle-estado" data-usuario-id="${esc(usuario.id)}"
+                    ${propio && propio.id === usuario.id ? "disabled title=\"No puedes desactivar tu propia cuenta mientras estés usándola\"" : ""}>
+              ${usuario.activo ? "Desactivar" : "Activar"}
+            </button>
+          </div></td>
         </tr>`
     )
     .join("");
@@ -89,13 +102,13 @@ function pintarUsuarios() {
 
 async function cargarUsuarios() {
   mostrarMensaje("");
-  showLoading(tablaUsuarios, 5);
+  showLoading(tablaUsuarios, 6);
   try {
     usuarios = await api.get("/usuarios");
     pintarUsuarios();
     return true;
   } catch (error) {
-    showError(tablaUsuarios, error.message, 5);
+    showError(tablaUsuarios, error.message, 6);
     return false;
   }
 }
@@ -234,12 +247,40 @@ async function guardarRoles(form) {
   }
 }
 
+async function cambiarEstadoUsuario(usuario, boton) {
+  const activar = !usuario.activo;
+  if (!activar && !confirm(`¿Desactivar a ${usuario.nombres}? No podrá iniciar sesión hasta que se reactive su cuenta.`)) {
+    return;
+  }
+
+  setBusy(boton, true, activar ? "Activando…" : "Desactivando…");
+  try {
+    await api.patch(`/usuarios/${usuario.id}/estado`, { activo: activar });
+    const listaActualizada = await cargarUsuarios();
+    mostrarMensaje(
+      listaActualizada
+        ? `Cuenta ${activar ? "activada" : "desactivada"} correctamente.`
+        : "Cuenta actualizada; no se pudo refrescar la lista. Recarga la página."
+    );
+  } catch (error) {
+    mostrarMensaje(error.message, "error");
+    setBusy(boton, false);
+  }
+}
+
 document.getElementById("btn-nuevo-usuario").addEventListener("click", abrirModalNuevoUsuario);
 buscarUsuario.addEventListener("input", pintarUsuarios);
 
 document.addEventListener("click", (evento) => {
   if (evento.target.closest("[data-cerrar-modal]")) {
     closeModal();
+    return;
+  }
+
+  const botonEstado = evento.target.closest('[data-accion="toggle-estado"][data-usuario-id]');
+  if (botonEstado && !botonEstado.closest(".modal-body")) {
+    const usuario = usuarios.find((item) => item.id === Number(botonEstado.dataset.usuarioId));
+    if (usuario) cambiarEstadoUsuario(usuario, botonEstado);
     return;
   }
 

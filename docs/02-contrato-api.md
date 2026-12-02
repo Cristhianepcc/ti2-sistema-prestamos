@@ -63,7 +63,7 @@ Público (no lleva token). Devuelve el JWT con el que se firman las demás llama
 
 ```jsonc
 {
-  "email": "diego@unsa.edu.pe",
+  "email": "yuber.velazco@unsa.edu.pe",
   "password": "secreto123"
 }
 ```
@@ -81,10 +81,11 @@ Público (no lleva token). Devuelve el JWT con el que se firman las demás llama
   "token_type": "bearer",
   "user": {
     "id": 1,
-    "codigo": "20200001",
-    "nombres": "Diego Ramírez",
-    "email": "diego@unsa.edu.pe",
-    "roles": ["ESTUDIANTE", "DOCENTE"]
+    "codigo": "20200012",
+    "nombres": "Yuber Elmer Velazco Paredes",
+    "email": "yuber.velazco@unsa.edu.pe",
+    "roles": ["DOCENTE", "CUSTODIO_CE"],
+    "activo": true
   }
 }
 ```
@@ -94,6 +95,7 @@ Público (no lleva token). Devuelve el JWT con el que se firman las demás llama
 | `access_token` | string | JWT. Vence a las 8 h (`JWT_EXPIRE_MINUTES=480`) |
 | `token_type` | string | Siempre `"bearer"` |
 | `user.roles` | string[] | **Siempre un array**, aunque tenga un solo rol. Valores del enum `Rol` (§4) |
+| `user.activo` | boolean | Siempre `true` en esta respuesta: una cuenta inactiva no llega a loguearse |
 
 > `user` viene incluido en la respuesta del login a propósito: evita que el frontend
 > tenga que llamar a `/auth/me` inmediatamente después para saber a qué pantalla redirigir.
@@ -115,8 +117,8 @@ Sirve para revalidar la sesión al recargar la página. Requiere token y devuelv
 exactamente el mismo objeto que `user` del login (sin envolver):
 
 ```jsonc
-{ "id": 1, "codigo": "20200001", "nombres": "Diego Ramírez",
-  "email": "diego@unsa.edu.pe", "roles": ["ESTUDIANTE"] }
+{ "id": 1, "codigo": "20200021", "nombres": "Jesus Alberto Alfaro Buiza",
+  "email": "jesus.alfaro@unsa.edu.pe", "roles": ["ESTUDIANTE"], "activo": true }
 ```
 
 | Código | Cuerpo | Cuándo |
@@ -131,7 +133,7 @@ exactamente el mismo objeto que `user` del login (sin envolver):
 
 ### Anexo RF7 — Gestión administrativa de usuarios y roles
 
-Los tres endpoints requieren un token válido y el rol `ADMINISTRADOR_SISTEMA`.
+Los cuatro endpoints requieren un token válido y el rol `ADMINISTRADOR_SISTEMA`.
 No existe registro público de cuentas. Una cuenta creada queda activa y recibe la
 contraseña inicial indicada por el administrador; la base de datos almacena su hash
 bcrypt. La contraseña original nunca aparece en una respuesta.
@@ -139,7 +141,7 @@ bcrypt. La contraseña original nunca aparece en una respuesta.
 #### GET `/api/usuarios` — Listar usuarios
 
 Devuelve un array ordenado por nombres y luego por ID. Cada elemento contiene
-`id`, `codigo`, `nombres`, `email` y `roles`. No expone `password_hash` ni `activo`.
+`id`, `codigo`, `nombres`, `email`, `roles` y `activo`. No expone `password_hash`.
 Si no hay usuarios, responde `[]`.
 
 ```json
@@ -149,7 +151,8 @@ Si no hay usuarios, responde `[]`.
     "codigo": "20260001",
     "nombres": "Ana Pérez",
     "email": "ana.perez@unsa.edu.pe",
-    "roles": ["ESTUDIANTE"]
+    "roles": ["ESTUDIANTE"],
+    "activo": true
   }
 ]
 ```
@@ -192,6 +195,25 @@ y no repetir valores. Responde `200` con el objeto público actualizado. No perm
 quitar el rol de administrador del último administrador activo (responde `409`),
 para evitar dejar el sistema sin una cuenta que pueda gestionar usuarios.
 
+#### PATCH `/api/usuarios/{id}/estado` — Activar o desactivar cuenta
+
+Request:
+
+```json
+{ "activo": false }
+```
+
+Responde `200` con el objeto público actualizado. Una cuenta inactiva no puede
+completar `POST /api/auth/login` (`401`, `"Usuario inactivo"`) y pierde el acceso
+de inmediato aunque tenga un token todavía vigente: `get_current_user` revisa
+`activo` en cada request, no solo al emitir el token. Reactivarla (`activo: true`)
+le devuelve el acceso sin generar una contraseña nueva.
+
+Mismo criterio que `PUT /roles` para proteger la cuenta que administra el sistema:
+no permite desactivar al último administrador activo (responde `409`), ni siquiera
+si el propio administrador se apunta a sí mismo. Si la cuenta ya está en el estado
+pedido, no hace nada y responde `200` igual (operación idempotente).
+
 #### Errores de usuarios y roles
 
 | Código | Cuándo |
@@ -199,8 +221,8 @@ para evitar dejar el sistema sin una cuenta que pueda gestionar usuarios.
 | `401` | Falta el token o es inválido/expiró |
 | `403` | El usuario autenticado no tiene rol `ADMINISTRADOR_SISTEMA` |
 | `404` | El ID de usuario que se quiere modificar no existe |
-| `409` | Código/correo duplicado o se intenta quitar el último administrador activo |
-| `422` | Código, nombre, correo, contraseña o roles no cumplen el esquema |
+| `409` | Código/correo duplicado, o se intenta quitar/desactivar al último administrador activo |
+| `422` | Código, nombre, correo, contraseña, roles o `activo` no cumplen el esquema |
 
 ---
 
@@ -656,7 +678,7 @@ Devuelve un objeto `SolicitudPublica`:
 {
   "id": 1,
   "solicitante_id": 1,
-  "solicitante": { "id": 1, "codigo": "20200001", "nombres": "Diego Ramírez Cusi" },
+  "solicitante": { "id": 1, "codigo": "20200021", "nombres": "Jesus Alberto Alfaro Buiza" },
   "recurso_id": 10,
   "recurso": { "id": 10, "codigo": "LIB-001", "nombre": "Clean Code", "...": "resto de RecursoPublico" },
   "tipo_solicitud": "SIMPLE",

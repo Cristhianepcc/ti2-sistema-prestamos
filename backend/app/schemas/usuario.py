@@ -52,6 +52,12 @@ class UsuarioCreate(BaseModel):
         return value
 
 
+class UsuarioEstadoUpdate(BaseModel):
+    """Activa o desactiva una cuenta sin tocar sus roles."""
+
+    activo: bool
+
+
 class UsuarioRolesUpdate(BaseModel):
     """Lista completa de roles que reemplazará los roles actuales."""
 

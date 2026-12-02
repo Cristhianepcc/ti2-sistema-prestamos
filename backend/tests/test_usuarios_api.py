@@ -55,7 +55,7 @@ def test_listar_usuarios_devuelve_datos_publicos_ordenados(db_session):
     assert datos[0]["roles"] == ["DOCENTE"]
     assert "password_hash" not in datos[0]
     assert "password" not in datos[0]
-    assert "activo" not in datos[0]
+    assert datos[0]["activo"] is True
 
 
 def test_crear_usuario_normaliza_email_y_guarda_hash(db_session):
@@ -197,3 +197,85 @@ def test_validacion_rechaza_lista_vacia_o_rol_desconocido(db_session):
     assert vacia.status_code == 422
     assert desconocido.status_code == 422
     assert repetido.status_code == 422
+
+
+# --- Activar/desactivar cuentas (RF7) ------------------------------------------
+
+
+def test_desactivar_usuario_le_impide_autenticarse(db_session):
+    admin = crear_admin(db_session)
+    usuario = crear_usuario(db_session, "DESACTIVAR")
+    usuario.roles.append(Rol.ESTUDIANTE)
+    db_session.commit()
+    client = crear_cliente(db_session, admin)
+
+    respuesta = client.patch(
+        f"/api/usuarios/{usuario.id}/estado", json={"activo": False}
+    )
+
+    assert respuesta.status_code == 200
+    assert respuesta.json()["activo"] is False
+    db_session.refresh(usuario)
+    assert usuario.activo is False
+
+    # Un token ya emitido para esa cuenta deja de servir de inmediato.
+    client_usuario = crear_cliente(db_session, usuario)
+    bloqueado = client_usuario.get("/api/usuarios")
+    assert bloqueado.status_code == 401
+    assert bloqueado.json()["detail"] == "Usuario inactivo"
+
+
+def test_reactivar_usuario_le_permite_autenticarse_de_nuevo(db_session):
+    admin = crear_admin(db_session)
+    usuario = crear_usuario(db_session, "REACTIVAR")
+    usuario.roles.append(Rol.ESTUDIANTE)
+    db_session.commit()
+    client = crear_cliente(db_session, admin)
+    client.patch(f"/api/usuarios/{usuario.id}/estado", json={"activo": False})
+
+    respuesta = client.patch(
+        f"/api/usuarios/{usuario.id}/estado", json={"activo": True}
+    )
+
+    assert respuesta.status_code == 200
+    assert respuesta.json()["activo"] is True
+    db_session.refresh(usuario)
+    assert usuario.activo is True
+
+
+def test_desactivar_a_otro_administrador_esta_permitido_si_queda_uno_activo(db_session):
+    admin = crear_admin(db_session)
+    otro_admin = crear_usuario(db_session, "ADMIN-2")
+    otro_admin.roles.append(Rol.ADMINISTRADOR_SISTEMA)
+    db_session.commit()
+    client = crear_cliente(db_session, admin)
+
+    respuesta = client.patch(
+        f"/api/usuarios/{otro_admin.id}/estado", json={"activo": False}
+    )
+
+    assert respuesta.status_code == 200
+    assert respuesta.json()["activo"] is False
+
+
+def test_no_se_puede_desactivar_al_ultimo_administrador_activo(db_session):
+    # Mismo criterio que actualizar_roles: un administrador puede modificarse
+    # a sí mismo (acá, desactivarse), salvo que sea el último activo.
+    admin = crear_admin(db_session)
+    client = crear_cliente(db_session, admin)
+
+    respuesta = client.patch(
+        f"/api/usuarios/{admin.id}/estado", json={"activo": False}
+    )
+
+    assert respuesta.status_code == 409
+    assert "último administrador" in respuesta.json()["detail"]
+
+
+def test_desactivar_usuario_inexistente_devuelve_404(db_session):
+    admin = crear_admin(db_session)
+    client = crear_cliente(db_session, admin)
+
+    respuesta = client.patch("/api/usuarios/999/estado", json={"activo": False})
+
+    assert respuesta.status_code == 404

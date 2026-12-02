@@ -113,6 +113,42 @@ def test_flujo_excepcional_requiere_docente_y_direccion(db_session):
     assert paso_pendiente(solicitud) == Rol.CUSTODIO_INFRA
 
 
+def test_docente_no_puede_avalar_su_propia_solicitud(db_session):
+    # Un usuario con doble rol (ej. "marta" en los seeds: DOCENTE + CUSTODIO_CE)
+    # no debe poder avalarse a sí mismo.
+    docente = actor(db_session, "AUTOAVAL", Rol.DOCENTE)
+    recurso = crear_recurso(db_session, TipoRecurso.ACADEMICO, "AUTOAVAL")
+    solicitud = crear_solicitud(
+        db_session,
+        solicitante_id=docente.id,
+        recurso_id=recurso.id,
+        tipo_solicitud=TipoSolicitud.POR_CURSO,
+        motivo="Práctica propia",
+    )
+
+    with pytest.raises(ConflictoSolicitud, match="propia solicitud"):
+        avalar_solicitud(db_session, solicitud_id=solicitud.id, docente_id=docente.id)
+
+
+def test_administrador_no_puede_autorizar_su_propia_solicitud(db_session):
+    administrador = actor(db_session, "AUTOAUTORIZA", Rol.ADMINISTRADOR_SISTEMA)
+    docente = actor(db_session, "AUTOAUTORIZA-DOC", Rol.DOCENTE)
+    recurso = crear_recurso(db_session, TipoRecurso.ACADEMICO, "AUTOAUTORIZA")
+    solicitud = crear_solicitud(
+        db_session,
+        solicitante_id=administrador.id,
+        recurso_id=recurso.id,
+        tipo_solicitud=TipoSolicitud.EXCEPCIONAL,
+        motivo="Caso especial",
+    )
+    avalar_solicitud(db_session, solicitud_id=solicitud.id, docente_id=docente.id)
+
+    with pytest.raises(ConflictoSolicitud, match="propia solicitud"):
+        autorizar_solicitud(
+            db_session, solicitud_id=solicitud.id, direccion_id=administrador.id
+        )
+
+
 def test_rechazo_crea_notificacion_y_guarda_motivo(db_session):
     solicitante = crear_usuario(db_session, "SOL-RECH")
     custodio = actor(db_session, "CE-RECH", Rol.CUSTODIO_CE)

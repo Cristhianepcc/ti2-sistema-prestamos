@@ -205,11 +205,12 @@ def avalar_solicitud(db: Session, *, solicitud_id: int, docente_id: int) -> Soli
     docente = _obtener_actor(db, docente_id)
     if not docente.tiene_rol(Rol.DOCENTE):
         raise PermisoSolicitud("Solo un docente puede avalar solicitudes")
+    if docente_id == solicitud.solicitante_id:
+        raise ConflictoSolicitud("Un docente no puede avalar su propia solicitud")
     if solicitud.tipo_solicitud == TipoSolicitud.SIMPLE:
         raise ConflictoSolicitud("La solicitud SIMPLE no requiere aval")
     if solicitud.estado != EstadoSolicitud.SOLICITADA:
         raise ConflictoSolicitud("Solo se puede avalar una solicitud SOLICITADA")
-    # TODO: el contrato aún no define si se bloquea avalar una solicitud propia.
     solicitud.estado = EstadoSolicitud.AVALADA
     solicitud.avalado_por_id = docente_id
     return _guardar(db, solicitud)
@@ -222,11 +223,12 @@ def autorizar_solicitud(
     direccion = _obtener_actor(db, direccion_id)
     if not direccion.tiene_rol(Rol.ADMINISTRADOR_SISTEMA):
         raise PermisoSolicitud("Solo el Administrador del sistema puede autorizar")
+    if direccion_id == solicitud.solicitante_id:
+        raise ConflictoSolicitud("El administrador no puede autorizar su propia solicitud")
     if solicitud.tipo_solicitud != TipoSolicitud.EXCEPCIONAL:
         raise ConflictoSolicitud("Solo las solicitudes EXCEPCIONAL requieren autorización")
     if solicitud.estado != EstadoSolicitud.AVALADA:
         raise ConflictoSolicitud("La solicitud debe estar AVALADA antes de autorizarse")
-    # TODO: el contrato aún no define si se bloquea autorizar una solicitud propia.
     solicitud.estado = EstadoSolicitud.AUTORIZADA
     solicitud.autorizado_por_id = direccion_id
     return _guardar(db, solicitud)

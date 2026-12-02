@@ -255,7 +255,7 @@ def test_sancion_bloqueante_prioriza_sancion_indefinida_sobre_retraso_con_fecha(
         registrado_por_id=custodio.id,
         tipo_prestamo=TipoPrestamo.SIMPLE,
         modalidad_uso=ModalidadUso.EN_SITIO,
-        fecha_limite=AHORA + timedelta(days=5),
+        fecha_limite=AHORA + timedelta(days=6),
         ahora=AHORA,
     )
 
@@ -457,7 +457,7 @@ def test_api_bloqueo_devuelve_la_sancion_mas_informativa(db_session):
         registrado_por_id=custodio.id,
         tipo_prestamo=TipoPrestamo.SIMPLE,
         modalidad_uso=ModalidadUso.EN_SITIO,
-        fecha_limite=AHORA + timedelta(days=5),
+        fecha_limite=AHORA + timedelta(days=6),
         ahora=AHORA,
     )
     registrar_devolucion(

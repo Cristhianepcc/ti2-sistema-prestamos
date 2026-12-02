@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -67,7 +67,7 @@ def test_flujo_por_curso_aval_y_aceptacion_crea_prestamo_y_notificacion(db_sessi
         solicitud_id=solicitud.id,
         custodio_id=custodio.id,
         modalidad_uso=ModalidadUso.EN_SITIO,
-        fecha_limite=datetime.now(timezone.utc) + timedelta(days=1),
+        fecha_limite=AHORA_LABORAL + timedelta(days=1),
         ahora=AHORA_LABORAL,
     )
     prestamo = db_session.query(Prestamo).filter_by(solicitud_id=solicitud.id).one()

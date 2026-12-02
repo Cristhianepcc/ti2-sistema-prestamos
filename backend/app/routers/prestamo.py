@@ -54,6 +54,8 @@ def registrar_prestamo(
         )
     except RegistroPrestamoNoEncontrado as e:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(e)) from e
+    except PermisoPrestamo as e:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, str(e)) from e
     except ConflictoPrestamo as e:
         raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from e
 

@@ -3,7 +3,7 @@
 from datetime import datetime, time, timedelta, timezone
 from typing import Any, Mapping
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from ..models.enums import (
@@ -124,7 +124,12 @@ def crear_prestamo(
     except FueraDeHorarioLaboral as e:
         raise ConflictoPrestamo(str(e)) from e
 
-    recurso = db.get(Recurso, recurso_id)
+    # with_for_update: dos registros concurrentes del mismo recurso no deben
+    # poder pasar ambos la validación de disponibilidad antes de que cualquiera
+    # marque PRESTADO (mismo patrón que _obtener_reserva/_obtener_solicitud).
+    recurso = db.scalar(
+        select(Recurso).where(Recurso.id == recurso_id).with_for_update()
+    )
     if recurso is None:
         raise RegistroPrestamoNoEncontrado("Recurso no encontrado")
 
@@ -144,6 +149,20 @@ def crear_prestamo(
         validar_tipo_recurso(tipo_prestamo, recurso)
     except TipoRecursoIncompatible as e:
         raise ConflictoPrestamo(str(e)) from e
+
+    # RF4: POR_CURSO/EXCEPCIONAL deben pasar por aval docente y/o autorización
+    # de dirección antes de convertirse en préstamo. `aceptar_solicitud` (el
+    # único camino que atraviesa ese flujo) siempre manda `solicitud_id`; sin
+    # eso, solo ADMINISTRADOR_SISTEMA puede registrar el préstamo directo.
+    if (
+        tipo_prestamo != TipoPrestamo.SIMPLE
+        and solicitud_id is None
+        and not registrador.tiene_rol(Rol.ADMINISTRADOR_SISTEMA)
+    ):
+        raise PermisoPrestamo(
+            "Los préstamos POR_CURSO o EXCEPCIONAL deben originarse en una "
+            "solicitud aprobada, o registrarlos un ADMINISTRADOR_SISTEMA"
+        )
 
     if (
         tipo_prestamo == TipoPrestamo.EXCEPCIONAL
@@ -167,9 +186,24 @@ def crear_prestamo(
             raise ConflictoPrestamo(
                 "La reserva no está confirmada o no corresponde a este préstamo"
             )
+        # El vencimiento de reservas es perezoso (reserva_service lo evalúa al
+        # listar/crear/confirmar): si nadie lo disparó todavía, una reserva ya
+        # vencida puede seguir en CONFIRMADA en la base. Se revalida acá mismo
+        # en vez de confiar en ese estado persistido.
+        limite_recogida = reserva.fecha_limite_recogida
+        if limite_recogida is not None:
+            if limite_recogida.tzinfo is None:
+                limite_recogida = limite_recogida.replace(tzinfo=timezone.utc)
+            if limite_recogida <= ahora:
+                raise ConflictoPrestamo("La reserva venció; ya no se puede canjear")
 
     if fecha_limite is None:
         fecha_limite = _calcular_fecha_limite(recurso.tipo_recurso, tipo_prestamo, ahora)
+    else:
+        try:
+            validar_dia_laboral(fecha_limite.date())
+        except FueraDeHorarioLaboral as e:
+            raise ConflictoPrestamo(str(e)) from e
 
     datos_garantia = Garantia(**dict(garantia)) if garantia is not None else None
     prestamo = Prestamo(
